@@ -317,10 +317,21 @@ async function disconnectPort(){
 }
 
 document.getElementById('refreshBtn').addEventListener('click', async ()=>{
+  // Refresh the port list only — never auto-connect.
+  // If already connected, disconnect first so the user can pick a new port cleanly.
   if(serialConnected){ await disconnectPort(); }
-  else{ await refreshPorts(); if(comSelect.options.length>1){ comSelect.selectedIndex=1; await connectPort(); } }
+  await refreshPorts();
+  log('Port list refreshed — select a port and click Connect','info');
 });
-comSelect.addEventListener('change', async ()=>{ if(comSelect.value && !serialConnected) await connectPort(); });
+
+// Dedicated Connect button behaviour: clicking ⟳ while disconnected = refresh only (see above).
+// Selecting a port from the dropdown triggers connection (or re-connection if already on a different port).
+comSelect.addEventListener('change', async ()=>{
+  if(!comSelect.value) return;
+  // If connected to a different port, disconnect first
+  if(serialConnected){ await disconnectPort(); }
+  await connectPort();
+});
 
 document.getElementById('startRecBtn').addEventListener('click', async ()=>{
   if(!serialConnected){ log('Please connect to ESP32 first','warn'); return; }
@@ -339,7 +350,12 @@ document.getElementById('stopRecBtn').addEventListener('click', async ()=>{
   const result=await apiCall('/stop_rec');
   isRecording=false; document.getElementById('startRecBtn').classList.remove('active');
   mainStatus.textContent='STOPPED'; mainStatus.classList.remove('recording');
-  statusDot.textContent='CONNECTED'; statusDot.classList.remove('disconnected');
+  // Port stays open after stop — restore CONNECTED indicator
+  if(serialConnected){
+    statusDot.textContent='CONNECTED'; statusDot.classList.remove('disconnected');
+    connStatus.textContent=`CONNECTED — ${serialPortName}`;
+    connStatus.classList.add('connected');
+  }
   if(result.success && result.duration){
     fileInfo.textContent=`[buffer] ${result.duration.toFixed(2)}s — ready to play`;
     log(`Recording stopped. ${result.duration.toFixed(2)}s buffered`);

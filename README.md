@@ -1,114 +1,57 @@
-# EQ Studio 🎛️
+# EQ Studio
 
-A real-time digital audio equalizer with ESP32 hardware integration, featuring a modern web-based control interface and professional 3-band parametric EQ processing.
+![EQ Studio with the More bass sound on](docs/screenshot.png)
 
-![EQ Studio UI](docs/screenshot.png)
+A three-band equalizer that runs in the browser. Open an audio file or record from an ESP32 microphone, shape the sound by dragging the response curve, and export a WAV.
 
-## Features
+## Run it
 
-- **3-Band Parametric EQ** — Independently control Bass (50–250 Hz), Mid (250 Hz–1.5 kHz), and Treble (1.5–3.5 kHz) with ±20 dB gain
-- **Real-time Visualization** — Live frequency response curve and waveform display
-- **ESP32 Integration** — Stream audio from ESP32 + MAX9814 microphone via serial protocol
-- **Web-Based UI** — Modern cyberpunk-inspired interface served locally via Flask
-- **Audio Pipeline** — Record, playback, and save WAV files with EQ processing
-- **File Support** — Open and resample WAV/MP3 files for playback and EQ adjustment
-
-## Architecture
-
-```
-┌─────────────┐      Serial (250k baud)      ┌─────────────┐
-│   ESP32     │ ◄────────────────────────────► │  Python     │
-│  + MAX9814  │   Custom framing protocol      │   Backend   │
-└─────────────┘                                │  (Flask)    │
-                                               └──────┬──────┘
-                                                      │
-                                               ┌──────┴──────┐
-                                               │  Web UI     │
-                                               │  (HTML5/JS) │
-                                               └─────────────┘
-```
-
-## Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| DSP Engine | Python + SciPy SOS filters |
-| Web Server | Flask + Flask-CORS |
-| UI | Vanilla HTML5 Canvas + Web Audio API |
-| Hardware Protocol | Custom byte-framing over serial |
-| Audio I/O | PyAudio + SoundFile |
-
-## Quick Start
-
-### Prerequisites
-
-- Python 3.8+
-- ESP32 with MAX9814 microphone (optional — file mode works without hardware)
-- USB serial port
-
-### Installation
+Browsers only load the page from a web server, not by double-clicking the file:
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/eq-studio.git
-cd eq-studio
-
-# Install dependencies
-pip install numpy scipy pyaudio soundfile flask flask-cors pyserial
-
-# Launch the application
-python ui.py
+python -m http.server 8000
 ```
 
-The web interface will automatically open at `http://localhost:8765`.
+Then open http://localhost:8000. `python ui.py` also serves it, at http://localhost:8765.
 
-### ESP32 Firmware
+## Deploy it
 
-Upload the companion firmware to your ESP32. The device should:
-- Sample audio at **8 kHz**, 16-bit mono
-- Stream via serial at **250,000 baud**
-- Respond to command bytes: `0x53` (start), `0x54` (stop), `0x50` (ping)
+Live at https://eq-studio.vercel.app (Vercel project `eq-studio`).
 
-Serial protocol uses byte-stuffing: markers `0xA0` (start), `0xA1` (stop), `0xA2` (escape prefix).
+Upload `index.html` and `signal.js` to any static host. Nothing else is needed. The host must use HTTPS, or the browser will not allow the ESP32 connection.
 
-## Usage
+Do not upload the songs in this folder unless you have the rights to distribute them.
 
-1. **Connect** — Select your ESP32 COM port and click ⟳ to connect
-2. **Record** — Click ⏺ Start Rec to capture audio from the microphone
-3. **Adjust EQ** — Drag the vertical sliders to shape your sound
-4. **Playback** — Click ▶ Play to hear the EQ'd audio
-5. **Save** — Click 💾 Save to export as WAV
+## Use it
 
-### Without Hardware
+- Press play to hear the built-in demo beat, or use **Open audio** (or drop a file on the page) for your own. Files stay on the visitor's computer.
+- Tap a sound (**More bass**, **Clear voice**, **Old radio** and so on) and the faders move to it. **Flat** sets every band back to zero.
+- **Drag a point** up to boost, down to cut, sideways to change its frequency. Double-click it to reset it. The faders and the numbers beside them do the same.
+- **Hear original** switches the EQ off to compare.
+- The meters beside the faders show the level of each side. Red means it is within 3 dB of the maximum.
+- **Export WAV** saves your track with the current sound applied. It appears once you open a file or make a recording.
+- Space plays and pauses.
 
-Click 📁 Open to load any WAV or MP3 file. The audio is automatically resampled to 8 kHz and you can apply EQ and export the result.
+### ESP32 microphone
 
-## DSP Details
+Needs Chrome or Edge on a computer. Flash `esp32_firmware/esp32_firmware.ino`, wire a MAX9814 to GPIO34, then press **Connect ESP32** and **Record**. Recordings are kept without EQ, so you can keep adjusting afterwards.
 
-EQ filters are implemented as **2nd-order peaking IIR filters** (SOS format) using the standard audio EQ cookbook:
+## How it works
 
-- **Bass**: Center ~112 Hz, Q = 0.8
-- **Mid**: Center ~612 Hz, Q = 1.0  
-- **Treble**: Center ~2291 Hz, Q = 0.8
+| Band | Default | Range | Q |
+|------|---------|-------|---|
+| Bass | 100 Hz | 40-250 Hz | 0.8 |
+| Mid | 700 Hz | 250-2000 Hz | 1.0 |
+| Treble | 5000 Hz | 2-12 kHz | 0.8 |
 
-All processing uses double-precision floating-point with proper clipping to prevent inter-sample overs.
+Each band is a peaking filter with up to 20 dB of boost or cut. Boosts that would clip are turned down first by just enough to fit. Playback runs up to 9 dB below full volume so that boosts sound louder instead of making everything else quieter; exports are not lowered by this. ESP32 recordings are sampled at 8 kHz, so they hold nothing above 4 kHz and the treble range stops at 3.5 kHz.
 
-## Project Structure
+The ESP32 streams 16-bit mono at 250,000 baud. Commands: `0x53` start, `0x54` stop, `0x50` ping. Framing: `0xA0` start, `0xA1` stop, `0xA2` escape (next byte XOR `0xFF`).
 
-```
-eq-studio/
-├── eq_studio_ui.html   # Web interface (self-contained)
-├── ui.py               # Flask API server + hardware bridge
-├── app.py              # DSP engine, serial protocol, audio I/O
-├── audio_files/        # Saved recordings
-└── README.md
-```
+## Files
 
-## License
-
-MIT License — see [LICENSE](LICENSE) for details.
-
-## Acknowledgments
-
-- Audio EQ Cookbook by Robert Bristow-Johnson
-- ESP32 audio streaming inspired by the MAX9814 analog MEMS microphone
+- `index.html`: the interface and audio graph
+- `signal.js`: ESP32 decoding, WAV writing and headroom
+- `test.mjs`: checks for `signal.js` (`node test.mjs`)
+- `esp32_firmware/`: microphone firmware
+- `app.py`, `ui.py`, `eq_studio_ui.html`: the original Python version. The page no longer uses its audio code.

@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EQ Studio</title>
+<meta name="description" content="Three-band equalizer for audio files and ESP32 microphone recordings. Runs in your browser.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&display=swap">
+<style>
+/* Hallmark · v2.0.0 · shape: app screen · theme: UBuild (by request, ubuild-eight.vercel.app) · signature: a stage coloured by band, played by one-tap sounds that move real faders */
+:root {
+  color-scheme: light dark;
+  --color-background: light-dark(#eff5f1, #0b1713);
+  --color-foreground: light-dark(#13241c, #e8f2ec);
+  --color-card: light-dark(#fff, #14261f);
+  --color-muted: light-dark(#e2ede6, #20382e);
+  --color-muted-foreground: light-dark(#4a5f54, #a2bbae);
+  --color-primary: light-dark(#17613c, #8fdcb0);
+  --color-primary-foreground: light-dark(#fff, #06210f);
+  --color-block: #b3202c;
+  --color-block-foreground: #fff;
+  --color-gold: #f2b632;
+  --color-gold-foreground: #131a2c;
+  --color-border: light-dark(#d8e5dd, #28453a);
+  --color-input: light-dark(#6f8a7c, #5f8270);
+  --color-destructive: light-dark(#b3261e, #ff9a92);
+  --color-screen: #07100d;
+  --color-stage-key: #162820;
+  --color-screen-line: #1d3229;
+  --color-screen-text: #8fa89b;
+  --color-screen-bright: #e8f2ec;
+  --color-bass: #ef4b55;
+  --color-mid: #f2b632;
+  --color-treble: #8fdcb0;
+  --color-lamp: #8fdcb0;
+  --color-lamp-off: #14231d;
+  --color-lamp-red: #e5414e;
+  --color-shade: #000;
+  --shadow-inset: inset 0 1px 3px #000000b8;
+  --shadow-screen: inset 0 2px 6px #000000b3;
+  --shadow-cap: 0 1px 1px #00000099, 0 6px 8px -2px #00000099;
+  --color-slot: light-dark(#26352e, #050b09);
+  --color-edge: light-dark(#fff, #274237);
+  --color-cap-light: #f4f1e8;
+  --color-cap: #cfcabd;
+  --color-cap-dark: #8d887b;
+  --font-body: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --lift: 0 1px 2px light-dark(#00000012, #0000004d), 0 3px 8px -4px light-dark(#0000001a, #00000080);
+  --dur-micro: 150ms;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { overflow-x: clip; }
+body {
+  background: var(--color-background); color: var(--color-foreground);
+  font: 400 0.9375rem/1.5 var(--font-body); font-variant-numeric: tabular-nums;
+}
+.wrap { width: 100%; max-width: 77rem; margin-inline: auto; padding-inline: 1.5rem; }
+h1 { text-wrap: balance; overflow-wrap: anywhere; min-width: 0; }
+
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+svg { width: 1.125rem; height: 1.125rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2.5rem; padding-inline: 1.25rem;
+  border-radius: 999px; background: var(--color-card); font-size: 0.875rem; font-weight: 600; white-space: nowrap;
+  transition: transform var(--dur-micro);
+}
+.pill:hover:not(:disabled) { background: var(--color-muted); }
+#mic { background: none; }
+#mic:hover:not(:disabled) { background: var(--color-muted); }
+.pill:active:not(:disabled) { transform: scale(0.97); }
+.pill.primary { background: var(--color-primary); color: var(--color-primary-foreground); }
+.pill.primary:hover:not(:disabled) { background: color-mix(in oklab, var(--color-primary) 88%, var(--color-foreground)); }
+.pill.red { background: var(--color-block); color: var(--color-block-foreground); }
+.pill.red:hover:not(:disabled) { background: color-mix(in oklab, var(--color-block) 88%, var(--color-block-foreground)); }
+
+header { position: sticky; top: 0; z-index: 2; background: color-mix(in oklab, var(--color-background) 80%, transparent); backdrop-filter: blur(16px); }
+header .wrap { display: flex; align-items: center; gap: 0.75rem; height: 4.5rem; }
+.logo { display: flex; align-items: center; gap: 0.625rem; margin-right: auto; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.04em; color: var(--color-primary); }
+.logo svg { width: 2rem; height: 2rem; stroke: none; fill: currentColor; }
+.logo .top { fill: var(--color-gold); }
+
+main { display: grid; gap: 1.25rem; padding-block: 0.5rem 1.25rem; }
+.screen { position: relative; border-radius: 0.75rem; background: var(--color-screen); box-shadow: var(--shadow-screen), 0 1px 0 var(--color-edge); }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.stage { display: flex; flex-direction: column; border-radius: 1.75rem; background: var(--color-screen); color: var(--color-screen-bright); box-shadow: var(--lift); }
+.track { display: flex; align-items: start; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem 0; }
+.track > div:first-child { min-width: 0; }
+h1 { font-size: clamp(1.5rem, 3vw, 2.125rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#status { margin-top: 0.125rem; color: var(--color-screen-text); }
+#status.bad { color: var(--color-bass); }
+.actions { display: flex; gap: 0.5rem; flex: none; }
+.stage .pill:not(.red) { background: var(--color-stage-key); color: var(--color-screen-bright); }
+.stage .pill:not(.red):hover:not(:disabled) { background: var(--color-screen-line); }
+.stage #bypass[aria-pressed="true"] { background: var(--color-gold); color: var(--color-gold-foreground); }
+.stage :focus-visible { outline-color: var(--color-lamp); }
+.plot { position: relative; height: clamp(15rem, 100dvh - 34.5rem, 27rem); }
+.node {
+  position: absolute; left: 0; top: 0; width: 48px; height: 48px; margin: -24px 0 0 -24px;
+  display: grid; place-items: center; cursor: grab; touch-action: none; user-select: none;
+}
+.node::before {
+  content: ""; width: 22px; height: 22px; border-radius: 50%; background: var(--band);
+  box-shadow: 0 0 0 4px var(--color-screen), 0 0 0 6px var(--band); transition: transform var(--dur-micro);
+}
+.node:hover::before { transform: scale(1.15); }
+.node.drag::before { transform: scale(1.35); }
+.node.drag { cursor: grabbing; z-index: 1; }
+.node span { position: absolute; bottom: calc(100% - 4px); padding: 0 0.375rem; border-radius: 4px; background: var(--color-screen); font-size: 0.875rem; font-weight: 700; white-space: nowrap; pointer-events: none; }
+.node.low span { bottom: auto; top: calc(100% - 4px); }
+.transport { display: flex; align-items: center; gap: 1.25rem; padding: 0.25rem 1.5rem 1.25rem; }
+.play { position: relative; display: grid; place-items: center; width: 4rem; height: 4rem; flex: none; border-radius: 50%; background: var(--color-lamp); color: var(--color-screen); transition: transform var(--dur-micro); }
+.play::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--color-lamp); opacity: 0.3; transform: scale(var(--beat, 1)); }
+.play { isolation: isolate; }
+.play::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--color-lamp); }
+.play:hover:not(:disabled) { transform: scale(1.05); }
+.play:active:not(:disabled) { transform: scale(0.95); }
+.play svg { width: 1.75rem; height: 1.75rem; fill: currentColor; }
+#iPlay { transform: translateX(2px); }
+.wave { position: relative; flex: 1; min-width: 0; height: 3.5rem; overflow: clip; }
+.wave:focus-within { outline: 2px solid var(--color-lamp); outline-offset: 3px; border-radius: 4px; }
+.wave input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: transparent; cursor: pointer; outline: none; }
+.wave input:disabled { cursor: default; }
+.wave input::-webkit-slider-runnable-track { height: 3.5rem; }
+.wave input::-webkit-slider-thumb { appearance: none; width: 2px; height: 3.5rem; background: var(--color-screen-bright); }
+.wave input::-moz-range-thumb { width: 2px; height: 3.5rem; border: 0; border-radius: 0; background: var(--color-screen-bright); }
+.wave input:disabled::-webkit-slider-thumb { background: transparent; }
+.wave input:disabled::-moz-range-thumb { background: transparent; }
+#time { min-width: 6.25rem; text-align: right; font-weight: 600; white-space: nowrap; }
+
+.controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.25rem; }
+.sounds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.625rem; }
+.sound {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem; min-height: 6rem; padding: 0.875rem 1rem; border-radius: 1rem;
+  background: var(--color-card); box-shadow: var(--lift); text-align: left; font-weight: 600; font-size: 0.9375rem; transition: transform var(--dur-micro);
+}
+.sound svg { width: 100%; height: 2rem; stroke: var(--color-primary); stroke-width: 2; overflow: visible; }
+.sound path { vector-effect: non-scaling-stroke; }
+.sound:hover { background: var(--color-muted); }
+.sound:active { transform: scale(0.96); }
+.sound[aria-pressed="true"] { background: var(--color-block); color: var(--color-block-foreground); }
+.sound[aria-pressed="true"] svg { stroke: var(--color-block-foreground); }
+
+.mixer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 4.75rem; gap: 0.75rem; padding: 1rem; border-radius: 1.25rem; background: var(--color-card); box-shadow: inset 0 1px 0 var(--color-edge), var(--lift); }
+#bands { display: contents; }
+.band { display: grid; grid-template: auto auto auto 1fr / 4.25rem minmax(0, 1fr); column-gap: 0.375rem; row-gap: 0.5rem; }
+.band > span { font-size: 1.0625rem; font-weight: 700; }
+.fader { position: relative; grid-row: 1 / -1; min-height: 11.5rem; }
+/* The cap is 36px tall, so its centre travels between 18px from each end. */
+.ticks { position: absolute; inset: 18px 0; }
+.ticks::before {
+  content: ""; position: absolute; inset: 0 0 -1px 22px; opacity: 0.35;
+  background: linear-gradient(var(--color-muted-foreground) 1px, transparent 1px) 0 0 / 100% calc((100% - 1px) / 4);
+}
+.ticks i { position: absolute; left: 0; width: 16px; text-align: right; transform: translateY(-50%); font-style: normal; font-weight: 500; font-size: 0.75rem; line-height: 1; color: var(--color-muted-foreground); }
+.gain { position: absolute; right: 0; top: 0; width: 44px; height: 100%; margin: 0; writing-mode: vertical-lr; direction: rtl; appearance: none; background: transparent; cursor: grab; border-radius: 6px; touch-action: none; }
+.gain:active { cursor: grabbing; }
+.gain::-webkit-slider-runnable-track { width: 8px; height: 100%; border-radius: 4px; background: var(--color-slot); box-shadow: var(--shadow-inset), 1px 0 0 var(--color-edge); }
+.gain::-moz-range-track { width: 8px; border-radius: 4px; background: var(--color-slot); box-shadow: var(--shadow-inset), 1px 0 0 var(--color-edge); }
+.gain::-webkit-slider-thumb {
+  appearance: none; width: 32px; height: 36px; margin-left: -12px; border-radius: 4px; box-shadow: var(--shadow-cap);
+  background: linear-gradient(var(--color-cap-light) 0 2px, var(--color-cap) 0 28%, var(--color-cap-dark) 43%, var(--band) 0 57%, var(--color-cap-light) 0 60%, var(--color-cap) 78%, var(--color-cap-dark));
+}
+.gain::-moz-range-thumb {
+  width: 32px; height: 36px; border: 0; border-radius: 4px; box-shadow: var(--shadow-cap);
+  background: linear-gradient(var(--color-cap-light) 0 2px, var(--color-cap) 0 28%, var(--color-cap-dark) 43%, var(--band) 0 57%, var(--color-cap-light) 0 60%, var(--color-cap) 78%, var(--color-cap-dark));
+}
+.num { display: flex; align-items: center; height: 2.25rem; border-radius: 0.5rem; color: var(--color-muted-foreground); font-size: 0.8125rem; font-weight: 500; cursor: text; }
+.num input { width: 3.25rem; min-width: 0; height: 100%; padding: 0 0.25rem 0 0; border: 0; border-bottom: 1px solid transparent; background: none; font-size: 1rem; font-weight: 600; color: var(--color-foreground); appearance: textfield; outline: none; }
+.num:first-of-type input { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+.num:hover input { border-bottom-color: var(--color-input); }
+.num:focus-within { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+input::-webkit-inner-spin-button { display: none; }
+.meter { position: relative; }
+body.over .stage { outline: 3px solid var(--color-gold); outline-offset: 3px; }
+
+@media (max-width: 60rem) { .controls { grid-template-columns: minmax(0, 1fr); } .plot { height: 19rem; } }
+@media (max-width: 40rem) {
+  .wrap { padding-inline: 1rem; }
+  #mic { display: none; }
+  .track { flex-direction: column; padding: 1rem 1rem 0; }
+  .plot { height: 16rem; }
+  .transport { flex-wrap: wrap; gap: 0.75rem; padding: 0.25rem 1rem 1rem; }
+  .wave { flex-basis: 100%; order: 1; }
+  #time { margin-left: auto; }
+  .sound { min-height: 5.5rem; padding: 0.75rem; font-size: 0.875rem; }
+  .mixer { grid-template-columns: repeat(3, minmax(0, 1fr)) 4rem; gap: 0.5rem; padding: 0.75rem; }
+  .band { grid-template: auto auto auto auto / minmax(0, 1fr); }
+  .fader { grid-row: 2; width: 4.25rem; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="logo">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="17" width="8" height="6" rx="1.5"/><rect x="1" y="25" width="8" height="6" rx="1.5"/><rect class="top" x="12" y="1" width="8" height="6" rx="1.5"/><rect x="12" y="9" width="8" height="6" rx="1.5"/><rect x="12" y="17" width="8" height="6" rx="1.5"/><rect x="12" y="25" width="8" height="6" rx="1.5"/><rect x="23" y="9" width="8" height="6" rx="1.5"/><rect x="23" y="17" width="8" height="6" rx="1.5"/><rect x="23" y="25" width="8" height="6" rx="1.5"/></svg>
+    EQ Studio
+  </div>
+  <button id="mic" class="pill">Connect ESP32</button>
+  <button id="open" class="pill primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>Open audio</button>
+  <input id="file" type="file" accept="audio/*,.wav,.mp3" aria-label="Audio file" hidden>
+</div></header>
+
+<main class="wrap">
+  <section class="stage" aria-label="Player">
+    <div class="track">
+      <div>
+        <h1 id="title"></h1>
+        <p id="status" role="status">Press play, then pick a sound below.</p>
+      </div>
+      <div class="actions">
+        <button id="bypass" class="pill" aria-pressed="false">Hear original</button>
+        <button id="export" class="pill" hidden>Export WAV</button>
+      </div>
+    </div>
+    <div class="plot" id="plot">
+      <canvas id="curve" role="img" aria-label="Live spectrum and equalizer curve. Use the faders to change the curve."></canvas>
+    </div>
+    <div class="transport">
+      <button id="play" class="play" aria-label="Play" disabled>
+        <svg id="iPlay" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+        <svg id="iPause" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg>
+      </button>
+      <button id="rec" class="pill red" hidden>Record</button>
+      <div class="wave">
+        <canvas id="wave" aria-hidden="true"></canvas>
+        <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled>
+      </div>
+      <span id="time">0:00 / 0:00</span>
+    </div>
+  </section>
+  <div class="controls">
+    <section class="sounds" id="sounds" aria-label="Ready-made sounds"></section>
+    <section class="mixer" aria-label="Mixer">
+      <div id="bands"></div>
+      <div class="meter screen"><canvas id="meters" aria-hidden="true"></canvas></div>
+    </section>
+  </div>
+</main>
+<template id="band"><div class="band" role="group">
+  <div class="fader">
+    <div class="ticks" aria-hidden="true"><i style="top:0">20</i><i style="top:50%">0</i><i style="top:100%">20</i></div>
+    <input class="gain" type="range" min="-20" max="20" step="0.5">
+  </div>
+  <span></span>
+  <label class="num"><input type="number" min="-20" max="20" step="0.5">dB</label>
+  <label class="num"><input type="number" step="any">Hz</label>
+</div></template>
+<template id="sound"><button class="sound"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path/></svg><span></span></button></template>
+<noscript>EQ Studio needs JavaScript to process audio.</noscript>
+
+<script type="module">
+import { createDecoder, encodeWav, headroom } from './signal.js';
+
+const $ = id => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const color = {};
+function readColors() {
+  const probe = document.body.appendChild(document.createElement('i')); // canvas cannot parse light-dark(); computed colour can
+  for (const k of ['screen', 'screen-line', 'screen-text', 'screen-bright', 'lamp', 'lamp-off', 'lamp-red', 'gold', 'bass', 'mid', 'treble']) { probe.style.color = `var(--color-${k})`; color[k] = getComputedStyle(probe).color; }
+  probe.remove();
+}
+readColors();
+const font = `500 12px ${getComputedStyle(document.body).fontFamily}`;
+const MIC_RATE = 8000, MAX_DB = 20, VIEW_DB = 24;
+
+const bands = [
+  { name: 'Bass',   f: 100,  min: 40,   max: 250,   q: 0.8 },
+  { name: 'Mid',    f: 700,  min: 250,  max: 2000,  q: 1.0 },
+  { name: 'Treble', f: 5000, min: 2000, max: 12000, q: 0.8 },
+].map(b => ({ ...b, home: b.f, top: b.max, g: 0 }));
+
+const sounds = [
+  { name: 'Flat',        g: [0, 0, 0],     f: [100, 700, 5000] },
+  { name: 'More bass',   g: [9, -2, 1],    f: [70, 500, 6000] },
+  { name: 'Clear voice', g: [-7, 5, 3],    f: [120, 1800, 4500] },
+  { name: 'Bright',      g: [0, -2, 8],    f: [100, 600, 8000] },
+  { name: 'Warm',        g: [5, 1, -7],    f: [160, 450, 7000] },
+  { name: 'Old radio',   g: [-20, 9, -20], f: [90, 1300, 8000] },
+];
+let glide = null;
+
+/* ---------- audio graph: source > 3 peaking filters > headroom > analyser > speaker ---------- */
+const ctx = new AudioContext();
+function createChain(context) {
+  const filters = bands.map(b => new BiquadFilterNode(context, { type: 'peaking', Q: b.q }));
+  const pre = new GainNode(context);
+  [...filters, pre].reduce((a, b) => a.connect(b));
+  return { input: filters[0], filters, pre };
+}
+const live = createChain(ctx);
+const analyser = new AnalyserNode(ctx, { fftSize: 8192, smoothingTimeConstant: 0.4 });
+const speaker = new GainNode(ctx);
+live.pre.connect(analyser).connect(speaker).connect(ctx.destination);
+// Level meters: mono is spread to both sides, so L and R always read.
+const sides = [0, 1].map(() => new AnalyserNode(ctx, { fftSize: 2048 }));
+const splitter = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 });
+live.pre.connect(new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit' })).connect(splitter);
+sides.forEach((a, i) => splitter.connect(a, i));
+// Same filters, never played: the browser itself reports the curve that is drawn.
+const model = createChain(new OfflineAudioContext(1, 1, 48000));
+
+let eqOn = true, buffer = null, sourceName = '', sourceRate = 48000, sourcePeak = 1, peaks = [];
+let looping = false;
+let node = null, startedAt = 0, position = 0, unsaved = false, exporting = false, loadId = 0;
+let mic = null, connecting = false, recording = false, take = [], liveAt = 0, noAudioTimer = 0;
+
+const POINTS = 400;
+const freqs = Float32Array.from({ length: POINTS }, (_, i) => 20 * 1000 ** (i / (POINTS - 1)));
+const curve = new Float32Array(POINTS);
+let cut = 0;
+
+function setChain(chain, set) {
+  bands.forEach((b, i) => {
+    set(chain.filters[i].frequency, b.f);
+    set(chain.filters[i].gain, eqOn ? b.g : 0);
+  });
+  set(chain.pre.gain, 10 ** (-cut / 20));
+}
+function response(gains, centres) {
+  const mag = new Float32Array(POINTS), phase = new Float32Array(POINTS), sum = new Float32Array(POINTS);
+  model.filters.forEach((filter, i) => {
+    filter.frequency.value = centres[i];
+    filter.gain.value = gains[i];
+    filter.getFrequencyResponse(freqs, mag, phase);
+    mag.forEach((m, j) => sum[j] += 20 * Math.log10(m));
+  });
+  return sum;
+}
+function updateEq() {
+  curve.set(response(bands.map(b => b.g), bands.map(b => b.f)));
+  cut = eqOn ? headroom(Math.max(0, ...curve), sourcePeak) : 0;
+  if (cut < 0.05 || !bands.some(b => b.g)) cut = 0;
+  setChain(live, (param, v) => param.setTargetAtTime(v, ctx.currentTime, 0.015));
+  // Listen 9 dB down and hand that room back to boosts, so a boost sounds louder, not everything else quieter.
+  if (!recording) speaker.gain.setTargetAtTime(10 ** (Math.min(0, cut - 9) / 20), Math.max(ctx.currentTime, liveAt), 0.015);
+  renderBands();
+  draw();
+}
+
+/* ---------- playback ---------- */
+const now = () => {
+  if (!node) return position;
+  const t = position + ctx.currentTime - startedAt;
+  return looping ? t % buffer.duration : Math.min(t, buffer.duration);
+};
+async function play() {
+  if (!buffer || node || recording) return;
+  await ctx.resume();
+  if (!buffer || node || recording) return;
+  if (position >= buffer.duration - 0.02) position = 0;
+  node = new AudioBufferSourceNode(ctx, { buffer, loop: looping });
+  node.connect(live.input);
+  node.onended = () => { node = null; position = 0; render(); };
+  startedAt = ctx.currentTime;
+  node.start(0, position);
+  render();
+}
+function pause() {
+  if (!node) return;
+  position = now();
+  node.onended = null;
+  node.stop();
+  node.disconnect();
+  node = null;
+  render();
+}
+function seek(t) {
+  const wasPlaying = !!node;
+  pause();
+  position = clamp(t, 0, buffer.duration);
+  if (wasPlaying) play(); else render();
+}
+
+/* ---------- source ---------- */
+const okToReplace = () => !unsaved || confirm('Your recording has not been exported. Replace it?');
+
+function setSource(buf, name, rate, loop = false) {
+  pause();
+  looping = loop;
+  buffer = buf; sourceName = name; sourceRate = rate; position = 0;
+  const step = Math.max(1, Math.ceil(buf.length / 4000));
+  peaks = new Array(Math.ceil(buf.length / step)).fill(0);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const data = buf.getChannelData(c);
+    for (let i = 0; i < data.length; i++) { const k = i / step | 0, a = Math.abs(data[i]); if (a > peaks[k]) peaks[k] = a; }
+  }
+  sourcePeak = Math.max(...peaks);
+  limitToRate();
+}
+// Nothing exists above half the sample rate, so keep the treble point where it can be heard.
+function limitToRate() {
+  const t = bands[2], wasLimited = t.max < t.top && t.f === t.max;
+  t.max = Math.min(t.top, sourceRate * 0.44);
+  t.f = Math.min(wasLimited ? t.home : t.f, t.max);
+  updateEq();
+  render();
+}
+
+async function openFile(file) {
+  if (!file || recording || connecting || !okToReplace()) return;
+  const id = ++loadId;
+  say(`Reading ${file.name}…`);
+  try {
+    const bytes = await file.arrayBuffer(), head = new DataView(bytes);
+    // decodeAudioData hides the original rate; plain WAV files state it at byte 24.
+    const isWav = bytes.byteLength > 44 && head.getUint32(0) === 0x52494646 && head.getUint32(12) === 0x666d7420;
+    const rate = isWav ? head.getUint32(24, true) : ctx.sampleRate;
+    const decoded = await ctx.decodeAudioData(bytes);
+    if (id !== loadId) return;
+    unsaved = false;
+    setSource(decoded, file.name, rate);
+    say(`${decoded.numberOfChannels > 1 ? 'Stereo' : 'Mono'}, ${clock(decoded.duration)}`);
+  } catch {
+    if (id === loadId) say(`Could not read ${file.name}. Try a WAV, MP3, M4A or OGG file.`, true);
+  }
+}
+
+async function exportWav() {
+  exporting = true; render();
+  const exported = buffer, wasOn = eqOn, name = sourceName.replace(/\.[^.]+$/, '') + (eqOn ? '-eq' : '') + '.wav';
+  say('Exporting…');
+  try {
+    const off = new OfflineAudioContext(buffer.numberOfChannels, Math.ceil(buffer.duration * ctx.sampleRate), ctx.sampleRate);
+    const chain = createChain(off);
+    setChain(chain, (param, v) => param.value = v);
+    chain.pre.connect(off.destination);
+    const src = new AudioBufferSourceNode(off, { buffer });
+    src.connect(chain.input);
+    src.start();
+    const out = await off.startRendering();
+    const wav = encodeWav(Array.from({ length: out.numberOfChannels }, (_, c) => out.getChannelData(c)), out.sampleRate);
+    const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+    Object.assign(document.createElement('a'), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (buffer === exported) unsaved = false;
+    say(`Exported ${name}${wasOn ? '' : ' without EQ'}`);
+  } catch (e) {
+    say(`Export failed: ${e.message}`, true);
+  }
+  exporting = false; render();
+}
+
+/* ---------- built-in beat, synthesised here so there is something to play at once ---------- */
+async function makeBeat() {
+  const beat = 60 / 108, length = 16 * beat, rate = 44100, off = new OfflineAudioContext(2, Math.round(length * rate), rate);
+  const out = new GainNode(off), pumped = new GainNode(off);
+  pumped.connect(out).connect(off.destination);
+  const noise = new AudioBuffer({ length: rate, sampleRate: rate });
+  noise.copyToChannel(Float32Array.from({ length: rate }, () => Math.random() * 2 - 1), 0);
+  // One enveloped voice; sources are oscillators or the noise buffer.
+  const voice = (src, at, dur, level, { filter, pan = 0, to = pumped, attack = 0.004 } = {}) => {
+    dur = Math.min(dur, length - at);
+    const amp = new GainNode(off, { gain: 0 });
+    amp.gain.setValueAtTime(0, at);
+    amp.gain.linearRampToValueAtTime(level, at + attack);
+    amp.gain.exponentialRampToValueAtTime(level / 1000, at + dur);
+    [src, filter && new BiquadFilterNode(off, filter), amp, new StereoPannerNode(off, { pan }), to].filter(Boolean).reduce((a, b) => a.connect(b));
+    src.start(at); src.stop(at + dur);
+    return src;
+  };
+  const osc = (type, note, detune = 0) => new OscillatorNode(off, { type, frequency: 440 * 2 ** ((note - 69) / 12), detune });
+  const hiss = () => new AudioBufferSourceNode(off, { buffer: noise });
+
+  for (let i = 0; i < 16; i++) {
+    const t = i * beat, kick = voice(osc('sine', 40), t, 0.34, 0.95, { to: out });
+    kick.frequency.setValueAtTime(170, t);
+    kick.frequency.exponentialRampToValueAtTime(48, t + 0.09);
+    pumped.gain.setValueAtTime(0.35, t);
+    pumped.gain.linearRampToValueAtTime(1, t + beat * 0.6);
+    if (i % 2) voice(hiss(), t, 0.2, 0.5, { to: out, filter: { type: 'bandpass', frequency: 1900, Q: 0.8 } });
+    voice(hiss(), t + beat / 2, 0.13, 0.3, { to: out, pan: 0.25, filter: { type: 'highpass', frequency: 7500 } });
+    for (const q of [0.25, 0.75]) voice(hiss(), t + beat * q, 0.05, 0.1, { to: out, pan: -0.3, filter: { type: 'highpass', frequency: 9000 } });
+  }
+  const chords = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 69]]; // Am7 Fmaj7 C G(add9)
+  const tune = [76, 0, 79, 76, 0, 74, 72, 0, 76, 0, 81, 79, 0, 76, 74, 72];
+  for (let bar = 0; bar < 4; bar++) {
+    const t = bar * 4 * beat, chord = chords[bar % 4];
+    for (const at of [0, 1.5, 2.5]) for (const [i, n] of chord.entries()) for (const d of [i % 2 ? 7 : -7])
+      voice(osc('sawtooth', n, d), t + at * beat, beat * 1.1, 0.2, { pan: (i - 1.5) / 3, attack: 0.01, filter: { type: 'lowpass', frequency: 1800, Q: 1 } });
+    for (const at of [0, 0.75, 1.5, 2.5, 3.25]) voice(osc('triangle', chord[0] - 24 + (chord[0] < 52 ? 12 : 0)), t + at * beat, beat * 0.7, 0.42);
+    for (let i = 0; i < 8; i++) {
+      const n = tune[(bar % 2) * 8 + i];
+      if (!n) continue;
+      voice(osc('triangle', n), t + i * beat / 2, 0.4, 0.2, { pan: -0.2 });
+      if (i < 6) voice(osc('triangle', n), t + (i / 2 + 0.75) * beat, 0.35, 0.07, { pan: 0.5 }); // echo
+    }
+  }
+  const buf = await off.startRendering();
+  const sides = [buf.getChannelData(0), buf.getChannelData(1)];
+  let peak = 0;
+  for (const c of sides) for (const x of c) peak = Math.max(peak, Math.abs(x));
+  for (const c of sides) for (let i = 0; i < c.length; i++) c[i] *= 0.7 / peak;
+  if (!loadId && !recording) setSource(buf, 'Demo beat', rate, true);
+}
+
+/* ---------- ESP32 over Web Serial ---------- */
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const send = char => mic.writer.write(new TextEncoder().encode(char));
+
+async function connect() {
+  if (!navigator.serial) return say('Connecting an ESP32 needs Chrome or Edge on a computer.', true);
+  let port;
+  try { port = await navigator.serial.requestPort(); } catch { return; } // picker closed
+  connecting = true; render();
+  say('Connecting to the ESP32…');
+  try {
+    await port.open({ baudRate: 250000, bufferSize: 16384 });
+    const self = mic = { port, writer: port.writable.getWriter(), ready: false, closing: false };
+    self.done = readLoop(self);
+    // Opening the port restarts most boards, so keep asking while it boots.
+    for (let i = 0; i < 12 && mic === self && !self.ready; i++) { await send('P'); await wait(300); }
+    if (!self.ready) { await disconnect(); throw new Error('It did not answer. Check that the EQ Studio firmware is on it.'); }
+    say('ESP32 connected. Ready to record.');
+  } catch (e) {
+    say(`Could not connect. ${e.message}`, true);
+  }
+  connecting = false; render();
+}
+
+async function readLoop(self) {
+  const feed = createDecoder({ onPong: () => self.ready = true, onSamples, onStop: finishTake });
+  // A line error ends one stream but the port offers another; an unplugged port offers none.
+  while (self.port.readable && !self.closing) {
+    self.reader = self.port.readable.getReader();
+    try {
+      for (let r; !(r = await self.reader.read()).done;) feed(r.value);
+    } catch { /* handled by the loop condition */ } finally { self.reader.releaseLock(); }
+  }
+  if (mic === self) mic = null;
+  self.writer.releaseLock();
+  await self.port.close().catch(() => {});
+  finishTake();
+  if (!self.closing) say(unsaved ? 'ESP32 unplugged. Your recording is kept; export it to save it.' : 'ESP32 unplugged.', true);
+  render();
+}
+
+async function disconnect() {
+  const self = mic;
+  if (!self) return;
+  self.closing = true;
+  await self.reader.cancel().catch(() => {});
+  await self.done;
+}
+
+async function startTake() {
+  if (!okToReplace()) return;
+  pause();
+  loadId++;
+  await ctx.resume();
+  take = []; peaks = []; buffer = null; unsaved = false; position = 0;
+  sourceRate = MIC_RATE; sourcePeak = 1;
+  recording = true; liveAt = 0;
+  speaker.gain.cancelScheduledValues(0);
+  speaker.gain.setValueAtTime(0, ctx.currentTime); // the mic feeds the display only; through speakers it would howl
+  limitToRate();
+  say('Play or say something near the microphone.');
+  noAudioTimer = setTimeout(() => { if (!take.length) stopTake(); }, 2000);
+  await send('S').catch(finishTake);
+}
+function onSamples(samples) {
+  if (!recording) return;
+  take.push(samples);
+  peaks.push(samples.reduce((m, s) => Math.max(m, Math.abs(s)), 0));
+  const buf = new AudioBuffer({ length: samples.length, sampleRate: MIC_RATE });
+  buf.copyToChannel(samples, 0);
+  const src = new AudioBufferSourceNode(ctx, { buffer: buf });
+  src.connect(live.input);
+  liveAt = Math.max(liveAt, ctx.currentTime + 0.05);
+  src.start(liveAt);
+  liveAt += buf.duration;
+}
+async function stopTake() {
+  await send('T').catch(() => {});
+  for (let i = 0; i < 10 && recording; i++) await wait(50); // the stop marker normally ends the take
+  finishTake();
+}
+const takeLength = () => take.reduce((n, c) => n + c.length, 0);
+function finishTake() {
+  if (!recording) return;
+  recording = false;
+  clearTimeout(noAudioTimer);
+  const length = takeLength();
+  if (!length) { updateEq(); say('No sound arrived from the ESP32. Unplug it, plug it back in and try again.', true); return render(); }
+  const buf = new AudioBuffer({ length, sampleRate: MIC_RATE });
+  let at = 0;
+  for (const c of take) { buf.copyToChannel(c, 0, at); at += c.length; }
+  take = [];
+  unsaved = true;
+  setSource(buf, 'recording.wav', MIC_RATE);
+  say('Recording ready. Export it to save it.');
+}
+
+/* ---------- interface ---------- */
+function say(text, bad = false) { $('status').textContent = text; $('status').classList.toggle('bad', bad); }
+const clock = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}`;
+const db = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+
+for (const b of bands) {
+  const set = $('band').content.firstElementChild.cloneNode(true);
+  set.ariaLabel = set.querySelector('span').textContent = b.name;
+  [b.slider, b.gainBox, b.freqBox] = set.querySelectorAll('input');
+  b.slider.ariaLabel = `${b.name} gain`;
+  b.gainBox.ariaLabel = `${b.name} gain in decibels`;
+  b.freqBox.ariaLabel = `${b.name} frequency in hertz`;
+  $('bands').append(set);
+  b.slider.oninput = () => { hold(); b.g = +b.slider.value; updateEq(); };
+  b.gainBox.onchange = () => { hold(); b.g = clamp(b.gainBox.valueAsNumber || 0, -MAX_DB, MAX_DB); updateEq(); };
+  b.freqBox.onchange = () => { hold(); b.f = clamp(b.freqBox.valueAsNumber || b.home, b.min, b.max); updateEq(); };
+
+  // Pointer shortcut for the labelled inputs above, so it stays out of the tab order.
+  b.node = document.createElement('div');
+  b.node.className = 'node';
+  for (const el of [set, b.node]) el.style.setProperty('--band', `var(--color-${b.name.toLowerCase()})`);
+  b.node.ariaHidden = 'true';
+  b.node.title = 'Double-click to reset';
+  b.node.append(document.createElement('span'));
+  $('plot').append(b.node);
+  b.node.onpointerdown = e => { hold(); b.node.setPointerCapture(e.pointerId); b.node.classList.add('drag'); };
+  b.node.onpointermove = e => {
+    if (!b.node.classList.contains('drag')) return;
+    const box = $('plot').getBoundingClientRect(), p = plotArea();
+    b.f = clamp(20 * 1000 ** ((e.clientX - box.left - p.x) / p.w), b.min, b.max);
+    b.g = clamp(Math.round((0.5 - (e.clientY - box.top - p.y) / p.h) * 4 * VIEW_DB) / 2, -MAX_DB, MAX_DB);
+    updateEq();
+  };
+  b.node.onpointerup = b.node.onpointercancel = () => b.node.classList.remove('drag');
+  b.node.ondblclick = () => { flatten(b); updateEq(); };
+}
+
+/* ---------- one-tap sounds: the faders travel there ---------- */
+for (const p of sounds) {
+  const b = p.button = $('sound').content.firstElementChild.cloneNode(true);
+  b.querySelector('span').textContent = p.name;
+  const shape = response(p.g, p.f);
+  b.querySelector('path').setAttribute('d', 'M' + Array.from({ length: 41 }, (_, i) => `${i * 2.5} ${(20 - clamp(shape[Math.round(i * (POINTS - 1) / 40)], -12, 12) * 1.5).toFixed(1)}`).join('L'));
+  b.onclick = () => glideTo(p);
+  $('sounds').append(b);
+}
+const place = p => bands.forEach((b, i) => { b.g = p.g[i]; b.f = Math.min(p.f[i], b.max); });
+function hold() { if (glide) place(glide); glide = null; } // a hand on a control: the other bands finish at once
+function glideTo(p) {
+  const trip = glide = { ...p }, from = bands.map(b => [b.g, b.f]), start = performance.now();
+  if (!eqOn) { eqOn = true; render(); }
+  const step = time => {
+    if (glide !== trip) return;
+    const t = still ? 1 : clamp((time - start) / 420, 0, 1), k = 1 - (1 - t) ** 3;
+    if (t === 1) hold();
+    else bands.forEach((b, i) => {
+      b.g = from[i][0] + (p.g[i] - from[i][0]) * k;
+      b.f = from[i][1] * (Math.min(p.f[i], b.max) / from[i][1]) ** k;
+    });
+    updateEq();
+    if (t < 1) requestAnimationFrame(step);
+  };
+  step(start);
+}
+function flatten(b) { b.g = 0; b.f = Math.min(b.home, b.max); }
+
+function renderBands() {
+  const p = plotArea();
+  for (const b of bands) {
+    b.slider.value = b.g;
+    b.slider.setAttribute('aria-valuetext', `${db(b.g)} decibels`);
+    b.gainBox.value = Math.round(b.g * 10) / 10;
+    b.freqBox.value = Math.round(b.f);
+    b.node.style.transform = `translate(${p.x + p.w * Math.log(b.f / 20) / Math.log(1000)}px, ${p.y + p.h * (0.5 - b.g / VIEW_DB / 2)}px)`;
+    b.node.firstChild.textContent = b.g ? `${b.name} ${db(b.g)}` : b.name;
+    b.node.classList.toggle('low', b.g < 0);
+  }
+  for (const p of sounds) p.button?.setAttribute('aria-pressed', bands.every((b, i) => b.g === p.g[i] && Math.abs(b.f - Math.min(p.f[i], b.max)) < 1));
+}
+
+function render() {
+  const name = sourceName.replace(/\.[^.]+$/, '');
+  $('title').textContent = recording ? 'Recording' : buffer ? (unsaved ? 'Your recording' : name) : mic?.ready ? 'ESP32 connected' : 'Demo beat';
+  $('play').ariaLabel = node ? 'Pause' : 'Play';
+  $('iPlay').toggleAttribute('hidden', !!node);
+  $('iPause').toggleAttribute('hidden', !node);
+  $('export').hidden = !buffer || looping; // the demo is not worth saving
+  $('play').disabled = !buffer;
+  $('export').disabled = !buffer || exporting;
+  $('open').disabled = $('mic').disabled = recording || connecting;
+  $('seek').disabled = !buffer;
+  $('seek').max = buffer?.duration ?? 1;
+  $('mic').textContent = connecting ? 'Connecting…' : mic ? 'Disconnect ESP32' : 'Connect ESP32';
+  $('rec').hidden = !mic?.ready;
+  $('rec').textContent = recording ? 'Stop' : 'Record';
+  $('bypass').setAttribute('aria-pressed', !eqOn);
+  draw();
+}
+
+$('open').onclick = () => $('file').click();
+$('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
+$('mic').onclick = async () => { if (!mic) return connect(); await disconnect(); say('ESP32 disconnected.'); };
+$('rec').onclick = () => recording ? stopTake() : startTake();
+$('play').onclick = () => node ? pause() : play();
+$('seek').oninput = e => seek(+e.target.value);
+$('export').onclick = exportWav;
+$('bypass').onclick = () => { eqOn = !eqOn; updateEq(); render(); };
+addEventListener('keydown', e => {
+  if (e.code === 'Space' && !e.repeat && !e.target.closest('button, input[type=number]')) { e.preventDefault(); $('play').click(); }
+});
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); openFile(e.dataTransfer.files[0]); });
+addEventListener('beforeunload', e => { if (unsaved || recording) e.preventDefault(); });
+
+/* ---------- drawing ---------- */
+function plotArea() { return { x: 48, y: 12, w: Math.max(1, $('plot').clientWidth - 72), h: Math.max(1, $('plot').clientHeight - 48) }; }
+function surface(canvas) {
+  const w = canvas.clientWidth, h = canvas.clientHeight, r = devicePixelRatio || 1, g = canvas.getContext('2d');
+  if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) { canvas.width = Math.round(w * r); canvas.height = Math.round(h * r); }
+  g.setTransform(r, 0, 0, r, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+const bins = new Float32Array(analyser.frequencyBinCount), wavebuf = new Float32Array(2048);
+
+/* ---------- meters: instant rise, timed fall, peaks held for a second ---------- */
+const FLOOR = -100;
+const gauge = () => ({ v: FLOOR, peak: FLOOR, held: 0 });
+const BARS = 96, HALF = 1000 ** (0.5 / BARS); // equal steps of pitch from 20 Hz to 20 kHz
+const bars = Array.from({ length: BARS }, (_, i) => ({ f: 20 * 1000 ** ((i + 0.5) / BARS), ...gauge() }));
+const levels = [gauge(), gauge()];
+function settle(m, input, dt, fall) {
+  m.v = Math.max(input, m.v - fall * dt, FLOOR);
+  if (m.v >= m.peak) { m.peak = m.v; m.held = 0; }
+  else if ((m.held += dt) > 1) m.peak = Math.max(m.peak - fall * dt, m.v);
+}
+function measure(dt, active) {
+  if (active) analyser.getFloatFrequencyData(bins);
+  const hz = ctx.sampleRate / analyser.fftSize;
+  for (const t of bars) {
+    const lo = t.f / HALF / hz, hi = Math.min(t.f * HALF / hz, bins.length - 1);
+    let power = 0;
+    if (active) {
+      if (hi - lo < 2) { const k = Math.floor(t.f / hz), x = t.f / hz - k; power = (hi - lo) * 10 ** ((bins[k] * (1 - x) + bins[k + 1] * x) / 10); }
+      else for (let k = Math.ceil(lo); k < hi; k++) power += 10 ** (bins[k] / 10);
+    }
+    settle(t, power > 0 ? 10 * Math.log10(power) : FLOOR, dt, 40);
+  }
+  levels.forEach((m, i) => {
+    let peak = 0;
+    if (active) { sides[i].getFloatTimeDomainData(wavebuf); for (const x of wavebuf) peak = Math.max(peak, Math.abs(x)); }
+    settle(m, peak ? 20 * Math.log10(peak) : FLOOR, dt, 24);
+  });
+  return active || [...bars, ...levels].some(m => m.peak > FLOOR);
+}
+// One lamp column: value and peak are 0 to 1, colour follows the position on the scale.
+function lamps(g, x, w, bottom, h, step, value, peak, warn, hot, off) {
+  const n = Math.floor(h / step); step = h / n;
+  const lit = Math.round(clamp(value, 0, 1) * n), top = Math.round(clamp(peak, 0, 1) * n) - 1;
+  for (let i = 0; i < n; i++) {
+    const on = i < lit || i === top;
+    if (!on && !off) continue;
+    g.fillStyle = !on ? color['lamp-off'] : i / n >= hot ? color['lamp-red'] : i / n >= warn ? color.gold : color.lamp;
+    g.fillRect(x, bottom - (i + 1) * step + 1, w, step - 1.5);
+  }
+}
+function drawMeters() {
+  const [g, w, h] = surface($('meters')), y = 16, height = h - 40, bar = Math.min(14, w * 0.2), scale = v => (v + 60) / 60;
+  levels.forEach((m, i) => {
+    const x = i ? w - 10 - bar : 10;
+    lamps(g, x, bar, y + height, height, 5, scale(m.v), scale(m.peak), scale(-12), scale(-3), true);
+    g.fillStyle = color['screen-text']; g.font = font; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.fillText('LR'[i], x + bar / 2, h - 10);
+  });
+  g.textBaseline = 'middle';
+  for (const v of [0, -12, -24, -48]) g.fillText(Math.abs(v), w / 2, y + height * (1 - scale(v)));
+}
+
+function drawCurve() {
+  const [g] = surface($('curve')), p = plotArea(), bottom = p.y + p.h;
+  const X = f => p.x + p.w * Math.log(f / 20) / Math.log(1000), Y = v => p.y + p.h * (0.5 - v / VIEW_DB / 2);
+
+  const step = p.w / BARS, wide = Math.max(2, step * 0.62), playing = node || recording;
+  const hue = g.createLinearGradient(p.x, 0, p.x + p.w, 0);
+  for (const [at, k] of [[0, 'bass'], [0.28, 'bass'], [0.5, 'mid'], [0.74, 'treble'], [1, 'treble']]) hue.addColorStop(at, color[k]);
+  g.fillStyle = hue;
+  bars.forEach((t, i) => {
+    const x = p.x + (i + 0.5) * step - wide / 2, bar = (v, alpha) => { g.globalAlpha = alpha; g.beginPath(); g.roundRect(x, bottom - v * p.h, wide, v * p.h, wide / 2); g.fill(); };
+    // At rest the bars take the shape of the curve, so moving a fader shows something even in silence.
+    if (!playing) bar(clamp(0.14 + (eqOn ? curve[Math.round((i + 0.5) / BARS * (POINTS - 1))] : 0) / 60, 0.02, 1), 0.3);
+    const v = clamp((t.v + 78) / 70, 0, 1);
+    if (v > 0) bar(v, 0.9);
+  });
+  g.globalAlpha = 1;
+
+  g.lineWidth = 1; g.strokeStyle = color['screen-line'];
+  for (const v of [20, 0, -20]) { g.beginPath(); g.moveTo(p.x, Y(v)); g.lineTo(p.x + p.w, Y(v)); g.stroke(); }
+  g.font = font; g.fillStyle = color['screen-text'];
+  g.textBaseline = 'middle'; g.textAlign = 'right';
+  for (const v of [20, 0, -20]) g.fillText((v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v), p.x - 8, Y(v));
+  g.textBaseline = 'alphabetic'; g.textAlign = 'center';
+  for (const f of [50, 200, 1000, 5000, 20000]) g.fillText(f < 1000 ? f : f / 1000 + 'k', X(f), bottom + 22);
+
+  const trace = () => curve.forEach((v, i) => g.lineTo(p.x + p.w * i / (POINTS - 1), Y(clamp(v, -VIEW_DB, VIEW_DB))));
+  g.lineJoin = 'round';
+  if (eqOn) {
+    g.fillStyle = color['screen-bright']; g.globalAlpha = 0.1;
+    g.beginPath(); g.moveTo(p.x, Y(0)); trace(); g.lineTo(p.x + p.w, Y(0)); g.fill();
+    g.globalAlpha = 1;
+  }
+  g.setLineDash(eqOn ? [] : [4, 6]);
+  for (const [width, ink] of [[9, color.screen], [4, color['screen-bright']]]) { g.lineWidth = width; g.strokeStyle = ink; g.beginPath(); trace(); g.stroke(); }
+  g.setLineDash([]);
+}
+
+function drawWave() {
+  const [g, w, h] = surface($('wave'));
+  g.fillStyle = color['screen-line']; g.fillRect(0, h / 2, w, 1);
+  if (!peaks.length) return;
+  const played = buffer ? now() / buffer.duration * w : w, scale = Math.max(peaks.reduce((a, b) => Math.max(a, b)), 0.05);
+  for (let x = 0; x < w; x++) {
+    let v = 0;
+    const from = Math.floor(x * peaks.length / w), to = Math.max(from + 1, Math.floor((x + 1) * peaks.length / w));
+    for (let k = from; k < to; k++) v = Math.max(v, peaks[k]);
+    const y = Math.max(0.5, v / scale * h * 0.44);
+    g.fillStyle = recording ? color['lamp-red'] : color.lamp;
+    g.globalAlpha = x < played ? 1 : 0.4;
+    g.fillRect(x, h / 2 - y, 1, y * 2);
+  }
+  g.globalAlpha = 1;
+}
+
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let frame = 0, painted = 0;
+function draw() { frame ||= requestAnimationFrame(paint); }
+function paint(time) {
+  frame = 0;
+  const moving = measure(Math.min((time - painted) / 1000, 0.1), !!node || recording);
+  painted = time;
+  drawMeters();
+  drawCurve();
+  drawWave();
+  const t = recording ? takeLength() / MIC_RATE : now();
+  $('time').textContent = recording ? clock(t) : `${clock(t)} / ${clock(buffer?.duration ?? 0)}`;
+  $('seek').value = t;
+  $('seek').setAttribute('aria-valuetext', clock(t));
+  // The ring round Play follows the low end.
+  const low = bars.reduce((m, b) => b.f < 140 ? Math.max(m, b.v) : m, FLOOR);
+  $('play').style.setProperty('--beat', still || !node ? 1 : 1 + clamp((low + 50) / 24, 0, 1) * 0.35);
+  if (moving) draw(); // otherwise idle costs nothing
+}
+new ResizeObserver(() => { renderBands(); draw(); }).observe($('plot'));
+document.fonts.ready.then(draw);
+matchMedia('(prefers-color-scheme: dark)').onchange = () => { readColors(); draw(); };
+updateEq();
+render();
+makeBeat();
+</script>
+</body>
+</html>

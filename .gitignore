@@ -1,0 +1,5 @@
+__pycache__/
+*.mp3
+audio_files/
+film/
+.vercel/

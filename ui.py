@@ -4,7 +4,7 @@
 # All audio/DSP logic lives in app.py (unchanged).
 # This file:
 #   1. Starts a Flask REST API on http://localhost:8765
-#   2. Serves eq_studio_ui.html at http://localhost:8765/
+#   2. Serves index.html (+ signal.js) at http://localhost:8765/
 #   3. Opens that URL in the system default browser
 #
 # REST endpoints consumed by the HTML:
@@ -20,6 +20,13 @@
 #   POST /load_file      → receive WAV samples from browser { name, samples, sampleRate, ... }
 #   POST /eq             → update EQ bands    { bass, mid, treble }
 #   GET  /waveform       → return latest PCM chunk for waveform display
+#
+# FIX (2026-06-27):
+#   stop_rec no longer destroys _serial_reader — the serial port stays open
+#   across multiple record cycles so Start Recording works after the first Stop.
+#   start_rec now calls send_start() before open() so the decoder is reset
+#   before the read thread begins consuming bytes.
+#   SerialAudioReader.open() guards against double-starting the read thread.
 
 import os
 import sys
@@ -35,6 +42,25 @@ from flask_cors import CORS
 
 # All DSP/serial logic
 import app as dsp
+
+# ---------------------------------------------------------------------------
+#  Patched SerialAudioReader.open() — safe to call multiple times,
+#  resets decoder before spawning the read thread.
+#  We monkey-patch app.SerialAudioReader so app.py itself stays unmodified.
+# ---------------------------------------------------------------------------
+_original_SAR_open = dsp.SerialAudioReader.open
+
+def _patched_open(self):
+    """Guard against double-start; reset decoder before the thread runs."""
+    if self._alive:
+        return                          # already reading — do nothing
+    self._decoder.reset()
+    self._alive  = True
+    self._thread = threading.Thread(target=self._read_loop, daemon=True)
+    self._thread.start()
+
+dsp.SerialAudioReader.open = _patched_open
+
 
 # ---------------------------------------------------------------------------
 #  Global state
@@ -77,7 +103,13 @@ CORS(flask)   # allow same-machine browser requests
 
 @flask.route("/")
 def index():
-    return send_from_directory(HERE, "eq_studio_ui.html")
+    return send_from_directory(HERE, "index.html")
+
+
+@flask.route("/signal.js")
+def signal_js():
+    # Windows can map .js to text/plain, which browsers refuse for modules.
+    return send_from_directory(HERE, "signal.js", mimetype="text/javascript")
 
 
 @flask.route("/ports")
@@ -122,8 +154,10 @@ def start_rec():
         _recorder.start()
         with _wave_lock:
             _wave_ring.clear()
-        _serial_reader.open()
+        # FIX: send_start() (which resets the decoder) before open() starts
+        # the read thread, so no bytes are consumed before the decoder is ready.
         _serial_reader.send_start()
+        _serial_reader.open()
         return jsonify(success=True)
     except Exception as exc:
         return jsonify(success=False, error=str(exc))
@@ -131,10 +165,17 @@ def start_rec():
 
 @flask.route("/stop_rec", methods=["POST", "GET"])
 def stop_rec():
-    global _raw_recorded, _loaded_wav, _serial_reader
+    global _raw_recorded, _loaded_wav
+    # FIX: stop the read thread and tell ESP32 to halt streaming,
+    # but keep _serial_reader alive so the next Start Recording works
+    # without needing to reconnect.
     if _serial_reader:
-        _serial_reader.close()
-        _serial_reader = None
+        _serial_reader.send_stop()      # tell ESP32 to stop sending
+        _serial_reader._alive = False   # signal read thread to exit
+        if _serial_reader._thread:
+            _serial_reader._thread.join(timeout=2)
+        _serial_reader._thread = None
+
     _raw_recorded = _recorder.stop()
     if not _raw_recorded:
         return jsonify(success=True, duration=0)
